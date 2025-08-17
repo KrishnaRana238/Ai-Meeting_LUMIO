@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Meeting Sharer — AI Summarizer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg1:#0f172a; --bg2:#0b1220; --card:#0f1724; --accent:#7c3aed; --muted:#94a3b8; --glass: rgba(255,255,255,0.04);
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;background:linear-gradient(135deg,var(--bg1),var(--bg2));color:#e6eef8;-webkit-font-smoothing:antialiased;}
+    .container{max-width:1100px;margin:36px auto;padding:24px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    .brand{display:flex;align-items:center;gap:12px}
+    .logo{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,#6ee7b7,#7c3aed);display:flex;align-items:center;justify-content:center;font-weight:700;color:#061123}
+    h1{font-size:18px;margin:0}
+    .subtitle{color:var(--muted);font-size:13px}
+
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:18px;box-shadow:0 6px 18px rgba(2,6,23,0.6);display:grid;grid-template-columns:1fr 420px;gap:18px}
+
+    /* left column */
+    .left{padding:6px}
+    label{display:block;color:var(--muted);font-size:13px;margin-bottom:6px}
+    textarea,input,select{width:100%;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit;font-size:14px}
+    textarea{min-height:150px;resize:vertical}
+    .row{display:flex;gap:10px}
+    .row > *{flex:1}
+    .controls{display:flex;gap:10px;align-items:center;margin-top:10px}
+    button{background:var(--accent);color:white;padding:10px 14px;border:none;border-radius:10px;cursor:pointer;font-weight:600}
+    button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+
+    /* right column */
+    .right{background:var(--glass);padding:12px;border-radius:10px;min-height:360px;display:flex;flex-direction:column}
+    .summary-title{display:flex;justify-content:space-between;align-items:center}
+    .summary-area{flex:1;min-height:260px;padding:12px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);overflow:auto}
+    .summary-area[contenteditable]{outline:none}
+
+    /* email box */
+    .email-row{display:flex;gap:10px;margin-top:12px}
+    .email-row input{flex:1}
+
+    footer{margin-top:14px;color:var(--muted);font-size:13px;text-align:center}
+
+    /* loader overlay */
+    .loader-overlay{position:fixed;inset:0;background:rgba(2,6,23,0.5);display:flex;align-items:center;justify-content:center;z-index:50;display:none}
+    .loader-box{background:linear-gradient(180deg,#0b1220,#071022);padding:18px;border-radius:12px;display:flex;align-items:center;gap:12px;color:#fff}
+    .loader-box img{width:64px;height:64px;border-radius:8px}
+
+    /* responsive */
+    @media(max-width:980px){.card{grid-template-columns:1fr;}.right{order:2}.left{order:1}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">MS</div>
+        <div>
+          <h1>Meeting Sharer</h1>
+          <div class="subtitle">AI-powered meeting summarizer & sharer</div>
+        </div>
+      </div>
+      <nav>
+        <button class="secondary" onclick="window.location.reload()">Refresh</button>
+      </nav>
+    </header>
+
+    <main class="card">
+      <section class="left">
+        <label for="transcriptFile">Upload Transcript (.txt)</label>
+        <input id="transcriptFile" type="file" accept=".txt" onchange="loadFile(event)">
+
+        <label for="transcript">Or paste transcript</label>
+        <textarea id="transcript" placeholder="Paste meeting transcript here..."></textarea>
+
+        <div class="row" style="margin-top:10px">
+          <div>
+            <label for="prompt">Custom prompt</label>
+            <input id="prompt" placeholder="e.g. Summarize in 5 concise bullet points for executives">
+          </div>
+          <div>
+            <label for="provider">Provider</label>
+            <select id="provider">
+              <option value="groq">Groq</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="cohere">Cohere</option>
+              <option value="mistral">Mistral</option>
+              <option value="together">Together</option>
+              <option value="fireworks">Fireworks</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="generateBtn" onclick="generateSummary()">Generate Summary</button>
+          <button class="secondary" onclick="clearAll()">Clear</button>
+          <div style="flex:1"></div>
+          <div style="color:var(--muted);font-size:13px">Tip: Use concise prompts for executive summaries</div>
+        </div>
+      </section>
+
+      <aside class="right">
+        <div class="summary-title">
+          <div><strong>Summary (editable)</strong></div>
+          <div style="color:var(--muted);font-size:13px">Edit before sending</div>
+        </div>
+        <div id="summary" class="summary-area" contenteditable="true"></div>
+
+        <div class="email-row">
+          <input id="emails" placeholder="Recipient emails (comma separated)">
+          <button onclick="sendEmail()">Send</button>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+          <div style="color:var(--muted);font-size:13px">Summary stored locally and in DB</div>
+          <div id="status" style="color:var(--muted);font-size:13px"></div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>Built with ♥ — minimal, fast, and functional</footer>
+  </div>
+
+  <div id="loader" class="loader-overlay">
+    <div class="loader-box">
+      <!-- GIF loader -->
+      <img src="https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif" alt="loading">
+      <div>
+        <div style="font-weight:600">Generating summary…</div>
+        <div style="color:var(--muted);font-size:13px">This may take a few seconds depending on model.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let summaryId = null;
+    function showLoader(on){
+      document.getElementById('loader').style.display = on ? 'flex' : 'none';
+    }
+    function loadFile(e){
+      const file = e.target.files[0];
+      if(!file) return;
+      if(file.size > 2_000_000){ alert('File too large (max 2MB)'); e.target.value=''; return; }
+      const reader = new FileReader();
+      reader.onload = ()=> document.getElementById('transcript').value = reader.result;
+      reader.readAsText(file);
+    }
+    function clearAll(){
+      document.getElementById('transcript').value=''; document.getElementById('prompt').value=''; document.getElementById('summary').innerText=''; document.getElementById('emails').value='';
+    }
+    async function generateSummary(){
+      const transcript = document.getElementById('transcript').value.trim();
+      const prompt = document.getElementById('prompt').value.trim() || 'Summarize the meeting in 5 concise bullet points, only include decisions, action items, responsibilities, and deadlines.';
+      const provider = document.getElementById('provider').value;
+      if(!transcript){ alert('Please provide transcript text or upload a .txt file'); return; }
+      showLoader(true);
+      document.getElementById('status').innerText='Generating...';
+      try{
+        const res = await fetch('/api/summarize/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({transcript,prompt,provider})});
+        const data = await res.json();
+        const summary = data.summary || data.choices?.[0]?.message?.content || data.text || data.reply || JSON.stringify(data);
+        document.getElementById('summary').innerText = summary;
+        summaryId = data.id || null;
+        document.getElementById('status').innerText='';
+      }catch(err){
+        document.getElementById('status').innerText = 'Error generating summary';
+        alert('Error: '+err.message);
+      }finally{ showLoader(false); }
+    }
+    async function sendEmail(){
+      const emails = document.getElementById('emails').value.trim();
+      const summary = document.getElementById('summary').innerText.trim();
+      if(!emails){ alert('Enter recipient emails'); return; }
+      if(!summary){ alert('No summary to send'); return; }
+      showLoader(true);
+      document.getElementById('status').innerText='Sending email...';
+      try{
+        const res = await fetch('/api/send_email/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({emails,summary,summary_id: summaryId})});
+        const data = await res.json();
+        if(data.success){ document.getElementById('status').innerText='Email sent'; } else { document.getElementById('status').innerText='Send failed'; alert('Send failed: '+(data.error||'unknown')); }
+      }catch(err){ document.getElementById('status').innerText='Send failed'; alert('Error: '+err.message); }
+      finally{ showLoader(false); }
+    }
+  </script>
+</body>
+</html>
